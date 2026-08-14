@@ -2,6 +2,7 @@ package tmuxsend
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -37,5 +38,32 @@ func TestListPanesPropagatesRunnerError(t *testing.T) {
 
 	if _, err := ListPanes(run); err == nil {
 		t.Fatal("expected error when tmux command fails")
+	}
+}
+
+func TestListPanesErrorHasSinglePrefix(t *testing.T) {
+	run := func(name string, args ...string) ([]byte, error) {
+		return nil, errors.New("no server running")
+	}
+
+	_, err := ListPanes(run)
+	if err == nil {
+		t.Fatal("expected error when tmux command fails")
+	}
+	if strings.Contains(err.Error(), "qtyper: qtyper:") {
+		t.Fatalf("expected no doubled qtyper: prefix, got %q", err.Error())
+	}
+	if strings.Contains(err.Error(), "qtyper:") {
+		t.Fatalf("expected ListPanes to not add its own qtyper: prefix (that's main's job), got %q", err.Error())
+	}
+}
+
+func TestDefaultOutputRunnerIncludesStderrInError(t *testing.T) {
+	_, err := DefaultOutputRunner("sh", "-c", "echo boom >&2; exit 1")
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("expected error to include stderr output, got %v", err)
 	}
 }

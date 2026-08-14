@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sync"
 )
 
 type Store struct {
 	Path string
+
+	mu sync.Mutex
 }
 
 func NewStore(path string) *Store {
@@ -50,7 +53,18 @@ func (s *Store) Load() (*Queue, error) {
 // Save writes the queue to disk atomically: it writes to a temp file in
 // the same directory, then renames it into place, so a crash mid-write
 // never leaves a corrupt queue file.
+//
+// Save holds a mutex for its full snapshot-through-rename duration, so
+// concurrent Save calls (e.g. the UI goroutine and the scheduler goroutine
+// both saving after their own mutations) are serialized on the file
+// write/rename rather than racing each other - the last Save to start is
+// then also guaranteed to be the last to finish and so its snapshot is
+// the one left on disk, instead of an earlier, possibly-stale snapshot
+// winning the rename race.
 func (s *Store) Save(q *Queue) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	dir := filepath.Dir(s.Path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err

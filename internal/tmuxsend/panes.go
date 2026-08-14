@@ -10,9 +10,20 @@ import (
 // exists so tests can inject fake tmux output.
 type OutputRunner func(name string, args ...string) ([]byte, error)
 
-// DefaultOutputRunner runs the command for real via os/exec.
+// DefaultOutputRunner runs the command for real via os/exec, including
+// stderr text in the returned error so failures are diagnosable (Output's
+// *exec.ExitError populates Stderr, but err.Error() doesn't include it).
 func DefaultOutputRunner(name string, args ...string) ([]byte, error) {
-	return exec.Command(name, args...).Output()
+	out, err := exec.Command(name, args...).Output()
+	if err != nil {
+		if exitErr, ok := err.(*exec.ExitError); ok {
+			if msg := strings.TrimSpace(string(exitErr.Stderr)); msg != "" {
+				return out, fmt.Errorf("%w: %s", err, msg)
+			}
+		}
+		return out, err
+	}
+	return out, nil
 }
 
 // Pane describes a tmux pane that could be used as a send-keys target.
@@ -29,7 +40,7 @@ const paneFormat = "#{session_name}:#{window_index}.#{pane_index}\t#{pane_curren
 func ListPanes(run OutputRunner) ([]Pane, error) {
 	out, err := run("tmux", "list-panes", "-a", "-F", paneFormat)
 	if err != nil {
-		return nil, fmt.Errorf("qtyper: could not list tmux panes (is tmux running?): %w", err)
+		return nil, fmt.Errorf("could not list tmux panes (is tmux running?): %w", err)
 	}
 
 	var panes []Pane

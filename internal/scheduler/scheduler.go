@@ -28,9 +28,16 @@ func New(q *queue.Queue, sender Sender, store Store) *Scheduler {
 	return &Scheduler{Queue: q, Sender: sender, Store: store}
 }
 
-// Tick fires every pending entry whose FireTime is at or before now,
-// marking each Sent or Failed, and persists the queue if anything fired.
-// It returns the entries that were fired.
+// Tick fires at most one pending entry whose FireTime is at or before now
+// - the earliest due one, per queue.List's FireTime ordering - marking it
+// Sent or Failed, and persists the queue if it fired. It returns a slice
+// containing the fired entry, or nil if none was due.
+//
+// Firing only one entry per Tick paces catch-up: if several entries are
+// overdue (e.g. after qtyper was closed past multiple FireTimes), they
+// fire one per polling interval (see Run) instead of all back-to-back,
+// giving the target session time to settle between keystroke injections
+// instead of risking garbled or interleaved input.
 func (s *Scheduler) Tick(now time.Time) []queue.Entry {
 	var fired []queue.Entry
 	for _, e := range s.Queue.List() {
@@ -46,6 +53,7 @@ func (s *Scheduler) Tick(now time.Time) []queue.Entry {
 		}
 		s.Queue.Update(e)
 		fired = append(fired, e)
+		break
 	}
 
 	if len(fired) > 0 {

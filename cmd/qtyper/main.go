@@ -69,7 +69,7 @@ func resolveTarget(target string) (string, error) {
 		return "", fmt.Errorf("%w (pass --target session:window.pane, or run inside tmux)", err)
 	}
 	if len(panes) == 0 {
-		return "", fmt.Errorf("qtyper: no tmux panes found; start a tmux session first")
+		return "", fmt.Errorf("no tmux panes found; start a tmux session first")
 	}
 
 	fmt.Println("Select a target tmux pane:")
@@ -80,10 +80,10 @@ func resolveTarget(target string) (string, error) {
 
 	var choice int
 	if _, err := fmt.Scanln(&choice); err != nil {
-		return "", fmt.Errorf("qtyper: could not read selection: %w", err)
+		return "", fmt.Errorf("could not read selection: %w", err)
 	}
 	if choice < 1 || choice > len(panes) {
-		return "", fmt.Errorf("qtyper: %d is not a valid selection", choice)
+		return "", fmt.Errorf("%d is not a valid selection", choice)
 	}
 	return panes[choice-1].ID, nil
 }

@@ -60,6 +60,9 @@ func (m Model) Init() tea.Cmd {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case EntryFiredMsg:
+		if msg.Entry.Status == queue.StatusFailed {
+			m.err = fmt.Sprintf("entry %q failed: %s", entryPreview(msg.Entry.Text), msg.Entry.Error)
+		}
 		return m, nil
 	case tea.KeyMsg:
 		if m.mode == modeAdd {
@@ -189,11 +192,7 @@ func (m Model) viewList() string {
 			if i == m.cursor {
 				cursor = "> "
 			}
-			preview := e.Text
-			if idx := strings.IndexByte(preview, '\n'); idx != -1 {
-				preview = preview[:idx] + "..."
-			}
-			fmt.Fprintf(&b, "%s%s  [%s]  %s\n", cursor, e.FireTime.Format("2006-01-02 15:04"), e.Status, preview)
+			fmt.Fprintf(&b, "%s%s  [%s]  %s\n", cursor, e.FireTime.Format("2006-01-02 15:04"), e.Status, entryPreview(e.Text))
 		}
 		b.WriteString("\n(a) add  (d) delete  (q) quit\n")
 	}
@@ -202,6 +201,16 @@ func (m Model) viewList() string {
 		fmt.Fprintf(&b, "\nerror: %s\n", m.err)
 	}
 	return b.String()
+}
+
+// entryPreview returns a single-line preview of entry text, truncating at
+// the first newline so multi-line prompts don't blow up the list/error
+// display.
+func entryPreview(text string) string {
+	if idx := strings.IndexByte(text, '\n'); idx != -1 {
+		return text[:idx] + "..."
+	}
+	return text
 }
 
 func (m Model) viewAdd() string {

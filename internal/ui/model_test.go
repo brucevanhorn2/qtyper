@@ -24,6 +24,43 @@ func TestViewListsEntriesSortedByFireTime(t *testing.T) {
 	}
 }
 
+func TestEntryFiredMsgSetsErrorWhenFailed(t *testing.T) {
+	q := queue.New()
+	m := New(q, time.Now, nil)
+
+	failed := queue.Entry{
+		ID:     "a",
+		Text:   "continue the refactor",
+		Status: queue.StatusFailed,
+		Error:  "can't find pane: main:0.9",
+	}
+	updated, _ := m.Update(EntryFiredMsg{Entry: failed})
+	m = updated.(Model)
+
+	if m.err == "" {
+		t.Fatal("expected m.err to be set for a failed entry")
+	}
+	if !strings.Contains(m.err, "can't find pane: main:0.9") {
+		t.Fatalf("expected m.err to include the sender error, got %q", m.err)
+	}
+	if !strings.Contains(m.View(), "can't find pane: main:0.9") {
+		t.Fatalf("expected the rendered view to surface the failure, got:\n%s", m.View())
+	}
+}
+
+func TestEntryFiredMsgLeavesErrorUnsetWhenSent(t *testing.T) {
+	q := queue.New()
+	m := New(q, time.Now, nil)
+
+	sent := queue.Entry{ID: "a", Text: "continue", Status: queue.StatusSent}
+	updated, _ := m.Update(EntryFiredMsg{Entry: sent})
+	m = updated.(Model)
+
+	if m.err != "" {
+		t.Fatalf("expected no error for a successfully sent entry, got %q", m.err)
+	}
+}
+
 func TestCursorMovesWithinBounds(t *testing.T) {
 	q := queue.New()
 	q.Add(queue.Entry{ID: "a", FireTime: time.Now(), Text: "one", Status: queue.StatusPending})

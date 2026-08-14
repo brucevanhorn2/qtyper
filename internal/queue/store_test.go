@@ -1,7 +1,9 @@
 package queue
 
 import (
+	"fmt"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -58,5 +60,47 @@ func TestStoreSaveCreatesParentDir(t *testing.T) {
 	}
 	if _, err := store.Load(); err != nil {
 		t.Fatalf("Load after Save failed: %v", err)
+	}
+}
+
+// TestConcurrentSaveDoesNotCorruptFile exercises the race described in the
+// final-review finding: two goroutines (e.g. the UI and the scheduler)
+// calling Store.Save concurrently must not interleave their writes. Each
+// goroutine here saves a queue with exactly one entry, so regardless of
+// which goroutine's snapshot ends up on disk, the loaded file must be
+// valid JSON containing exactly one entry - never a torn/corrupt mix of
+// two writes. Run with `go test -race` to also catch the underlying
+// write-write race directly.
+func TestConcurrentSaveDoesNotCorruptFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "queue.json")
+	store := NewStore(path)
+
+	const n = 20
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			q := New()
+			q.Add(Entry{
+				ID:       fmt.Sprintf("e%d", i),
+				FireTime: time.Now(),
+				Text:     "x",
+				Status:   StatusPending,
+			})
+			if err := store.Save(q); err != nil {
+				t.Errorf("Save failed: %v", err)
+			}
+		}(i)
+	}
+	wg.Wait()
+
+	loaded, err := store.Load()
+	if err != nil {
+		t.Fatalf("Load failed after concurrent saves: %v", err)
+	}
+	if len(loaded.List()) != 1 {
+		t.Fatalf("expected exactly 1 entry (last writer wins, no corruption), got %d: %+v", len(loaded.List()), loaded.List())
 	}
 }
