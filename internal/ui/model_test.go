@@ -78,3 +78,110 @@ func TestQuitReturnsQuitCmd(t *testing.T) {
 		t.Fatal("expected a command")
 	}
 }
+
+func TestPressingASwitchesToAddMode(t *testing.T) {
+	q := queue.New()
+	m := New(q, time.Now, nil)
+
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
+	m = updated.(Model)
+
+	if m.mode != modeAdd {
+		t.Fatal("expected mode to switch to modeAdd")
+	}
+	if !strings.Contains(m.View(), "Add queue entry") {
+		t.Fatalf("expected add form in view, got:\n%s", m.View())
+	}
+}
+
+func TestTabTogglesFocusBetweenFields(t *testing.T) {
+	q := queue.New()
+	m := New(q, time.Now, nil)
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
+	m = updated.(Model)
+
+	if !m.focusTime {
+		t.Fatal("expected time field focused when entering add mode")
+	}
+
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	m = updated.(Model)
+	if m.focusTime {
+		t.Fatal("expected focus to move to text area after tab")
+	}
+}
+
+func TestSubmitAddsEntryToQueue(t *testing.T) {
+	q := queue.New()
+	fixedNow := time.Date(2026, 8, 14, 12, 0, 0, 0, time.UTC)
+	persisted := 0
+	m := New(q, func() time.Time { return fixedNow }, func() error {
+		persisted++
+		return nil
+	})
+
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
+	m = updated.(Model)
+
+	m.timeInput.SetValue("5h")
+	m.textArea.SetValue("continue the refactor")
+
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m = updated.(Model)
+
+	if m.mode != modeList {
+		t.Fatal("expected to return to list mode after submit")
+	}
+	entries := q.List()
+	if len(entries) != 1 {
+		t.Fatalf("expected 1 entry, got %d", len(entries))
+	}
+	if entries[0].Text != "continue the refactor" {
+		t.Fatalf("unexpected text: %q", entries[0].Text)
+	}
+	want := fixedNow.Add(5 * time.Hour)
+	if !entries[0].FireTime.Equal(want) {
+		t.Fatalf("got FireTime %v, want %v", entries[0].FireTime, want)
+	}
+	if persisted != 1 {
+		t.Fatalf("expected persist to be called once, got %d", persisted)
+	}
+}
+
+func TestSubmitWithInvalidTimeShowsErrorAndStaysInAddMode(t *testing.T) {
+	q := queue.New()
+	m := New(q, time.Now, nil)
+
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
+	m = updated.(Model)
+	m.timeInput.SetValue("not a time")
+	m.textArea.SetValue("continue")
+
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m = updated.(Model)
+
+	if m.mode != modeAdd {
+		t.Fatal("expected to stay in add mode on invalid input")
+	}
+	if m.err == "" {
+		t.Fatal("expected an error message to be set")
+	}
+	if len(q.List()) != 0 {
+		t.Fatal("expected no entry to be added")
+	}
+}
+
+func TestEscCancelsAddMode(t *testing.T) {
+	q := queue.New()
+	m := New(q, time.Now, nil)
+
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
+	m = updated.(Model)
+
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m = updated.(Model)
+
+	if m.mode != modeList {
+		t.Fatal("expected esc to return to list mode")
+	}
+}
