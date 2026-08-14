@@ -110,6 +110,7 @@ func (m Model) updateAdd(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.mode = modeList
 		m.timeInput.Blur()
 		m.textArea.Blur()
+		m.err = ""
 		return m, nil
 	case "tab":
 		m.focusTime = !m.focusTime

@@ -178,10 +178,24 @@ func TestEscCancelsAddMode(t *testing.T) {
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
 	m = updated.(Model)
 
+	// Set an error by trying to submit with invalid time
+	m.timeInput.SetValue("not a time")
+	m.textArea.SetValue("some text")
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m = updated.(Model)
+
+	if m.err == "" {
+		t.Fatal("expected error to be set after invalid submit")
+	}
+
+	// Now press esc to cancel
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	m = updated.(Model)
 
 	if m.mode != modeList {
 		t.Fatal("expected esc to return to list mode")
+	}
+	if m.err != "" {
+		t.Fatalf("expected error to be cleared after esc, but got: %q", m.err)
 	}
 }
